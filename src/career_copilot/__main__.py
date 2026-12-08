@@ -28,6 +28,7 @@ from career_copilot.domain.runs import RunInProgress
 from career_copilot.usecases.compare_backends import compare as compare_exports
 from career_copilot.usecases.compare_backends import export_top
 from career_copilot.usecases.doctor import diagnose, profile_line, start_hint
+from career_copilot.usecases.leads import leads_after_run
 from career_copilot.usecases.markets import enabled_markets
 from career_copilot.usecases.model_settings import in_force
 from career_copilot.usecases.notify import account_of
@@ -286,6 +287,35 @@ def run(
         if row["state"] != "succeeded":
             typer.echo(row["failure_message"])
             raise typer.Exit(code=1)
+
+
+# Spec 022: write the latest run's best matches to the Notion tracker as leads.
+@app.command()
+def leads(
+    config_path: Annotated[str, typer.Option("--config")] = "config.yaml",
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Read Notion, write nothing.")] = False,
+) -> None:
+    """Add the best new matches of the last run to the Notion tracker as Stage = Lead."""
+    load_dotenv()
+    config = _load(config_path)
+    if not config.leads.active:
+        typer.echo("leads are off: set leads.enabled and leads.database_id in config.yaml")
+        raise typer.Exit(code=1)
+    with SqliteStore(config.db_path) as store:
+        runs = [
+            r
+            for r in store.list_runs()
+            if r["state"] == "succeeded" and r["kind"] in ("full", "score")
+        ]
+        if not runs:
+            typer.echo("no finished scoring run yet: run `career-copilot run` first")
+            raise typer.Exit(code=1)
+        frozen = store.run_config(runs[0]["id"])
+        report = leads_after_run(config, store, frozen, lambda: datetime.now(UTC), dry_run=dry_run)
+    assert report is not None
+    typer.echo(("[dry run] " if dry_run else "") + report.summary())
+    if report.error:
+        raise typer.Exit(code=1)
 
 
 # Step 7 -> fail fast, before any job is loaded, if a required model backend is unreachable

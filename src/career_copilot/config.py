@@ -307,6 +307,34 @@ class JobsucheSpec(BaseModel):
     radius_km: int = 25
 
 
+class LeadSkipSpec(BaseModel):
+    company: str
+    position: str | None = None
+
+
+class LeadsSpec(BaseModel):
+    """Leads written to the person's own Notion tracker after a run (spec 022). Off until
+    `enabled` and `database_id` are both set."""
+
+    enabled: bool = False
+    # The tracker database's id (the 32-hex id in its URL), not a data-source id: the
+    # pinned Notion version addresses rows by database.
+    database_id: str = ""
+    min_fit: int = Field(default=60, ge=0, le=100)
+    max_per_run: int = Field(default=5, ge=0, le=20)
+    dutch_required_penalty: int = Field(default=15, ge=0, le=100)
+    # Points subtracted from the match score per market; REMOTE for a remote role with no
+    # market of its own. Order here is also the order a multi-place posting is read in.
+    market_priority: dict[str, int] = Field(
+        default_factory=lambda: {"NL": 0, "DE": 5, "IE": 8, "REMOTE": 3}
+    )
+    skip: list[LeadSkipSpec] = Field(default_factory=list)
+
+    @property
+    def active(self) -> bool:
+        return self.enabled and bool(self.database_id)
+
+
 class CompanyListsSpec(BaseModel):
     """Where a curated watchlist comes from. One list at a time, by design: a second
     would need a merge policy for the same company appearing in both."""
@@ -356,6 +384,7 @@ class Config(BaseModel):
     jobsuche: JobsucheSpec = Field(default_factory=JobsucheSpec)
     source_health: SourceHealthSpec = Field(default_factory=SourceHealthSpec)
     notion: NotionSpec = Field(default_factory=NotionSpec)
+    leads: LeadsSpec = Field(default_factory=LeadsSpec)
     targets: list[TargetSpec] = Field(default_factory=list)
     # Which model profile was overlaid on `models:`, and why. Set by `load`, never read
     # from YAML.

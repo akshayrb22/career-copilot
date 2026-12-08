@@ -48,6 +48,7 @@ from career_copilot.usecases.cv import MISSING_MESSAGE, ensure_current_cv
 from career_copilot.usecases.digest import DigestRun
 from career_copilot.usecases.discover import DiscoverRun
 from career_copilot.usecases.funnel import build_funnel
+from career_copilot.usecases.leads import leads_after_run
 from career_copilot.usecases.markets import enabled_markets
 from career_copilot.usecases.notify import notify_after_run
 from career_copilot.usecases.preferences import load_preferences
@@ -505,6 +506,11 @@ class PipelineRun:
             notify_after_run(self.config, self.store, frozen, now)
         except Exception as error:
             log.warning("run %d notification error: %s", self.run_id, type(error).__name__)
+        # Spec 022: leads to the person's own Notion tracker, when switched on.
+        try:
+            leads_after_run(self.config, self.store, frozen, now)
+        except Exception as error:
+            log.warning("run %d lead error: %s", self.run_id, type(error).__name__)
 
     @contextmanager
     def _stage(self, name: str) -> Iterator[None]:

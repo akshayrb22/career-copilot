@@ -10,6 +10,7 @@ from typing import ClassVar, Protocol, runtime_checkable
 
 from career_copilot.domain.cv import SavedCv, StoredCv
 from career_copilot.domain.intent import IntentEntry, IntentKind
+from career_copilot.domain.leads import Lead, TrackerRow
 from career_copilot.domain.markets import MarketSetting
 from career_copilot.domain.models import (
     DigestStats,
@@ -630,3 +631,12 @@ class ApplicationLog(Protocol):
     def record(self, entry: ApplicationEntry) -> NotionResult: ...
 
     def update(self, page_id: str, status: str, comments: str) -> None: ...
+
+
+class LeadSink(Protocol):
+    """The person's own tracker, as a place leads are added to (spec 022). Never edits or
+    deletes a row. Raises NotionError (or another error) with a user-facing message."""
+
+    def existing(self) -> Sequence[TrackerRow]: ...
+
+    def add(self, lead: Lead) -> str: ...  # the new row's URL
