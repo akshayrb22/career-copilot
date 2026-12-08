@@ -16,7 +16,19 @@ def test_a_pack_that_is_not_ready_cannot_be_in_force() -> None:
 
 def test_the_big_planned_markets_are_listed() -> None:
     assert {"FR", "NL", "PL", "ES", "GB", "US", "IT", "IN", "ZA"} <= set(MARKETS)
-    assert [c for c, m in MARKETS.items() if m.ready] == ["DE"]
+    assert [c for c, m in MARKETS.items() if m.ready] == ["DE", "NL", "IE"]
+
+
+def test_nl_and_ie_are_ready_without_a_national_source() -> None:
+    # Spec 022: no national board is verified for either, so ATS boards only.
+    assert [m.code for m in enabled(("NL", "DE", "IE"))] == ["DE", "NL", "IE"]
+    assert MARKETS["NL"].sources == () and MARKETS["IE"].sources == ()
+
+
+def test_dutch_and_irish_cities_propose_their_market() -> None:
+    assert propose(["Rotterdam", "remote"], None) == ("NL",)
+    assert propose(["Dublin"], None) == ("IE",)
+    assert propose(["Amsterdam", "Berlin"], None) == ("DE", "NL")
 
 
 def test_planned_packs_claim_no_source() -> None:
@@ -37,5 +49,6 @@ def test_the_cv_is_the_fallback() -> None:
 def test_nothing_is_proposed_without_evidence() -> None:
     assert propose(["remote", ""], None) == ()
     assert propose([], "Engineer in Paris") == ()
+    assert propose([], "Engineer in Lisbon") == ()
     # A pack that is not ready is never proposed.
     assert propose([], "Engineer in India") == ()

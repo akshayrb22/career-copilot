@@ -81,6 +81,11 @@ class FilterSpec(BaseModel):
         default_factory=lambda: list(FilterConfig().excluded_stack_terms)
     )
     max_per_company: int = Field(default=2, ge=1)
+    # What the person can work in, as (language, CEFR level). Seeds the preferences'
+    # languages. German below B1 also drops ads written in German (spec 022).
+    language_levels: list[tuple[str, str]] = Field(
+        default_factory=lambda: list(FilterConfig().language_levels)
+    )
 
     def to_filter_config(self) -> FilterConfig:
         return FilterConfig(
@@ -94,6 +99,7 @@ class FilterSpec(BaseModel):
             core_stack_terms=tuple(self.core_stack_terms),
             excluded_stack_terms=tuple(self.excluded_stack_terms),
             max_per_company=self.max_per_company,
+            language_levels=tuple((name.lower(), level) for name, level in self.language_levels),
         )
 
 

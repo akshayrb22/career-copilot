@@ -63,6 +63,55 @@ _GERMAN_PREFERRED = re.compile(
     r"|deutschkenntnisse\s+(?:sind\s+)?(?:von\s+vorteil|wünschenswert)",
 )
 
+# Function words that are German and not also Dutch or English, so a Dutch or English ad
+# scores near zero. "die", "in", "an" and "was" are left out for that reason (spec 022).
+_GERMAN_FUNCTION_WORDS = frozenset(
+    {
+        "und", "der", "das", "ist", "nicht", "mit", "für", "fuer", "wir", "auf", "eine",
+        "einen", "einer", "bei", "werden", "sind", "auch", "dich", "du", "ihre", "unser",
+        "unsere", "oder", "sowie", "zu", "von", "dem", "des", "sich", "deine", "dein",
+        "uns", "wenn", "durch", "über", "ueber", "kenntnisse", "erfahrung", "aufgaben",
+    }
+)  # fmt: skip
+_WORD = re.compile(r"[a-zäöüß]+")
+# Share of words that must be German function words. English and Dutch ads sit near 0;
+# a German ad is well above 0.15. Short texts are not judged.
+_GERMAN_TEXT_SHARE = 0.12
+_GERMAN_TEXT_MIN_WORDS = 60
+
+
+def is_written_in_german(text: str) -> bool:
+    """Whether an ad's prose is German, judged by its share of German-only function words."""
+    words = _WORD.findall(text.lower())
+    if len(words) < _GERMAN_TEXT_MIN_WORDS:
+        return False
+    hits = sum(1 for word in words if word in _GERMAN_FUNCTION_WORDS)
+    return hits / len(words) >= _GERMAN_TEXT_SHARE
+
+
+# --- Dutch language -------------------------------------------------------
+# Dutch is never a reason to drop a posting (spec 022): a demand is a warning the lead
+# step reads, so the person decides. Matched only when the NL market is enabled.
+DUTCH = "dutch"
+DUTCH_REQUIRED = "Dutch required"
+DUTCH_PREFERRED = "Dutch preferred but not required"
+_DUTCH_REQUIRED = re.compile(
+    r"(?:fluent|native|professional|excellent|good|strong|working\s+proficiency\s+in"
+    r"|fluency\s+in|proficien(?:t|cy)\s+in)\s+(?:\w+\s+){0,3}?dutch"
+    r"|dutch\s+(?:language\s+)?(?:skills?\s+)?(?:at\s+)?(?:level\s+)?[bc][12]"
+    r"|dutch\s+(?:is\s+)?(?:required|mandatory|a\s+must|essential)"
+    r"|dutch\s+and\s+english\s+(?:are\s+)?(?:required|mandatory|essential)"
+    r"|(?:uitstekende?|goede?)\s+(?:beheersing\s+van\s+(?:de\s+)?)?nederlandse?(?:\s+taal)?"
+    r"|nederlands\s+(?:is\s+)?(?:vereist|verplicht|een\s+must)"
+    r"|vloeiend\s+nederlands",
+)
+_DUTCH_PREFERRED = re.compile(
+    r"\bdutch\b[^.]{0,50}?"
+    r"\b(?:plus|bonus|nice[- ]to[- ]have|preferred|advantage|helpful|welcome)\b"
+    r"|\b(?:plus|bonus|advantage|preferred)\b[^.]{0,50}?\bdutch\b",
+)
+
+
 # --- Employment type ------------------------------------------------------
 _NON_PERMANENT = re.compile(
     r"\b(intern(ship)?|praktikum|praktikant|working\s+student|werkstudent|thesis|abschlussarbeit"
@@ -254,7 +303,20 @@ def _demanded_level(demand: str) -> str:
 
 
 def _check_language(low: str, cfg: FilterConfig, v: _Verdict) -> None:
-    if GERMAN not in {m.language for m in cfg.markets}:
+    languages = {m.language for m in cfg.markets}
+    if DUTCH in languages:
+        _check_dutch(low, v)
+    held = dict(cfg.language_levels).get(GERMAN)
+    # Below B1 a person cannot use an ad written in German (spec 022). B1 and up, or no
+    # German level stated, leaves the rule off, as before.
+    if (
+        held is not None
+        and _CEFR_RANK.get(held, 0) < _CEFR_RANK["B1"]
+        and is_written_in_german(low)
+    ):
+        v.reasons.append(f"posting written in German (profile is {held})")
+        return
+    if GERMAN not in languages:
         return
     # Both German patterns are alternations with bounded `[^.]{0,50}` spans, and roughly
     # half of all postings name no German at all. One substring test skips them.
@@ -268,7 +330,6 @@ def _check_language(low: str, cfg: FilterConfig, v: _Verdict) -> None:
     demanded = max(
         (_demanded_level(demand.group(0)) for demand in demands), key=_CEFR_RANK.__getitem__
     )
-    held = dict(cfg.language_levels).get(GERMAN)
     if held is None:
         # Never a silent pass: the posting demands a language the preferences do not
         # mention, which is a question for the user rather than a decision for a rule.
@@ -277,6 +338,15 @@ def _check_language(low: str, cfg: FilterConfig, v: _Verdict) -> None:
         v.reasons.append(f"requires German at {demanded} (profile is {held})")
     else:
         v.warnings.append(f"requires German at {demanded} (profile is {held})")
+
+
+def _check_dutch(low: str, v: _Verdict) -> None:
+    if "dutch" not in low and "nederlands" not in low:
+        return
+    if _DUTCH_REQUIRED.search(low):
+        v.warnings.append(DUTCH_REQUIRED)
+    elif _DUTCH_PREFERRED.search(low):
+        v.warnings.append(DUTCH_PREFERRED)
 
 
 def _check_employment(
