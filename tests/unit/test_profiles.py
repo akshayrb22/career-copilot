@@ -23,7 +23,7 @@ from career_copilot.adapters.profiles import (
 from career_copilot.config import Config
 
 SHIPPED = Path(__file__).resolve().parents[2] / "deploy" / "profiles"
-NAMES = {"mac-ollama", "nvidia-vllm-awq"}
+NAMES = {"mac-ollama", "nvidia-vllm-awq", "nvidia-6gb-ollama"}
 MAC = Hardware("apple_silicon", "arm64")
 NVIDIA = Hardware("nvidia", "NVIDIA GeForce GTX 1660 Ti")
 OTHER = Hardware("other", "")
@@ -287,7 +287,7 @@ def test_a_detection_crash_counts_as_other(tmp_path: Path, monkeypatch: pytest.M
 # --- shipped files ------------------------------------------------------------
 
 
-def test_the_shipped_profiles_are_the_two_local_ones_and_the_cloud_one() -> None:
+def test_the_shipped_profiles_are_the_local_ones_and_the_cloud_one() -> None:
     # The cloud profile is never an auto pick; tests/unit/test_model_catalog.py covers it.
     assert available_profiles(SHIPPED) == NAMES | {"cloud-openrouter"}
 

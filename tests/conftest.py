@@ -15,6 +15,12 @@ os.environ["CAREER_COPILOT_PROFILE"] = "none"
 # Nor on the machine's keychain: a key saved there must not leak into a test that expects
 # none. `keyring` reads this when first asked for a backend.
 os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"
+# The API's tests were written against the upstream Berlin config. The repo's config.yaml is
+# a personal search now (spec 022), so the app under test reads a frozen copy of the
+# original. Set at import for the same reason as above.
+os.environ["CAREER_COPILOT_CONFIG"] = os.path.join(
+    os.path.dirname(__file__), "fixtures", "config.golden.yaml"
+)
 
 
 @pytest.fixture

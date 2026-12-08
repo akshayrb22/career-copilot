@@ -54,6 +54,11 @@ def _posting(entry: dict[str, Any]) -> JobPosting:
     )
 
 
+# The corpus was recorded against the upstream Berlin config. The repo's own config.yaml is
+# now a personal search (spec 022), so the regression runs on a frozen copy of the original.
+GOLDEN_CONFIG = Path(__file__).parents[1] / "fixtures" / "config.golden.yaml"
+
+
 @pytest.fixture(scope="module")
 def corpus() -> list[dict[str, Any]]:
     entries = _postings()
@@ -68,7 +73,7 @@ def test_the_corpus_covers_every_outcome(corpus: list[dict[str, Any]]) -> None:
 def test_bootstrapped_preferences_decide_exactly_as_config_yaml(
     corpus: list[dict[str, Any]],
 ) -> None:
-    config = Config.load()
+    config = Config.load(GOLDEN_CONFIG)
     seeded = config.filters.to_filter_config()
     derived = bootstrap(seeded, notes="", batch_size=6).to_filter_config()
 
@@ -84,7 +89,9 @@ def test_bootstrapped_preferences_decide_exactly_as_config_yaml(
 
 def test_the_bootstrap_reproduces_the_recorded_outcomes(corpus: list[dict[str, Any]]) -> None:
     """Every posting in the corpus still decides the way the corpus says it does."""
-    derived = bootstrap(Config.load().filters.to_filter_config(), notes="", batch_size=6)
+    derived = bootstrap(
+        Config.load(GOLDEN_CONFIG).filters.to_filter_config(), notes="", batch_size=6
+    )
     config = derived.to_filter_config()
 
     regressions = [
@@ -106,7 +113,7 @@ def test_the_bootstrap_reproduces_the_recorded_reasons(corpus: list[dict[str, An
     cause than before is caught here instead of surviving on a verdict that happened to
     land in the same bucket.
     """
-    cfg = bootstrap(Config.load().filters.to_filter_config(), notes="", batch_size=6)
+    cfg = bootstrap(Config.load(GOLDEN_CONFIG).filters.to_filter_config(), notes="", batch_size=6)
     config = cfg.to_filter_config()
 
     def without_language(reasons: list[str]) -> list[str]:
@@ -131,7 +138,7 @@ def test_term_matching_against_lowered_text_agrees_with_the_case_insensitive_pat
     policy still use. The two must find the same terms in the same text, or the stack
     rules quietly change meaning.
     """
-    terms = Config.load().filters.to_filter_config()
+    terms = Config.load(GOLDEN_CONFIG).filters.to_filter_config()
     every_term = terms.core_stack_terms + terms.excluded_stack_terms + terms.excluded_role_terms
 
     differences: list[str] = []
@@ -160,7 +167,7 @@ def test_the_rules_stay_case_insensitive(corpus: list[dict[str, Any]], transform
     reach the identical verdict.
     """
     config = bootstrap(
-        Config.load().filters.to_filter_config(), notes="", batch_size=6
+        Config.load(GOLDEN_CONFIG).filters.to_filter_config(), notes="", batch_size=6
     ).to_filter_config()
 
     differences: list[str] = []

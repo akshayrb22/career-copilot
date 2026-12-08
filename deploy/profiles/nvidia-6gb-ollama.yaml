@@ -1,0 +1,22 @@
+# Linux laptop with a 6 GB NVIDIA card (RTX 3060 Laptop). Ollama, native (spec 022).
+# Chosen by `models.profile` in config.yaml; auto-detection would pick the vLLM profile.
+#
+# What fits in 6 GB: 4B and 7B-8B models at 4-bit. 14B and 30B-A3B do not.
+# match runs qwen2.5:7b-instruct (about 4.7 GB) rather than qwen3:8b: Qwen3 8B "thinks"
+# by default and has no instruct tag, and its <think> block eats the 1024-token budget,
+# the same failure the macOS profile records for 14B.
+#
+# Run the Ollama server with OLLAMA_CONTEXT_LENGTH=8192: the match prompt carries the
+# whole CV plus the ad, and a 4096 context truncates it without an error.
+# Pull once: ollama pull qwen3:4b-instruct && ollama pull qwen2.5:7b-instruct
+models:
+  backends:
+    ollama: {kind: ollama, base_url: "http://localhost:11434"}
+  roles:
+    triage:    {backend: ollama, model: "qwen3:4b-instruct", max_output_tokens: 256}
+    match:     {backend: ollama, model: "qwen2.5:7b-instruct", max_output_tokens: 1024}
+    profiler:  {backend: ollama, model: "qwen3:4b-instruct", max_output_tokens: 1024}
+    curator:   {backend: ollama, model: "qwen3:4b-instruct", max_output_tokens: 1024}
+    # The feedback chat. 4B calls tools unreliably (see mac-ollama.yaml); only the mac
+    # profile has the memory to keep a second, bigger model for it.
+    assistant: {backend: ollama, model: "qwen3:4b-instruct", max_output_tokens: 1024}

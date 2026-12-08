@@ -360,6 +360,9 @@ class DedupeSpec(BaseModel):
     repost_similarity: float = Field(default=0.90, gt=0, le=1)
 
 
+CONFIG_ENV = "CAREER_COPILOT_CONFIG"
+
+
 class Config(BaseModel):
     """Root config. Profile is a directory path, never a name in code."""
 
@@ -399,11 +402,12 @@ class Config(BaseModel):
     @classmethod
     def load(
         cls,
-        path: str | Path = "config.yaml",
+        path: str | Path | None = None,
         *,
         hardware: Callable[[], Hardware] | None = None,
     ) -> Config:
-        file = Path(path)
+        # No path: the same CAREER_COPILOT_CONFIG the API reads, else config.yaml.
+        file = Path(path if path is not None else os.environ.get(CONFIG_ENV, "config.yaml"))
         if not file.exists():
             return cls()
         data = yaml.safe_load(file.read_text()) or {}

@@ -22,6 +22,8 @@ inactive_after_days: 21
 # `scoring.triage_model` / `scoring.match_model` ids above in force, so an existing config
 # needs no edit. Machine-specific: see deploy/README.md for the macOS and Windows shapes.
 models:
+  # Spec 022: the 6 GB laptop profile; auto-detection would pick the vLLM one.
+  profile: nvidia-6gb-ollama
   backends:
     ollama:      {kind: ollama, base_url: http://localhost:11434}
     vllm:        {kind: vllm,   base_url: http://localhost:8000/v1}
@@ -68,24 +70,32 @@ scoring:
 # /preferences has been saved the store is the source of truth and this block is no
 # longer read by a run. Editing it then changes nothing.
 filters:
-  allowed_cities: [berlin, munich, hamburg, cologne, frankfurt, remote, ""]
-  preferred_cities: [berlin]
-  flagged_cities: [munich]
+  # Spec 022: Platform / DevOps / SRE / MLOps-platform roles in NL, DE and IE, or remote.
+  allowed_cities: [amsterdam, rotterdam, utrecht, the hague, den haag, eindhoven, delft, leiden,
+                   haarlem, amstelveen, hilversum, de meern, schiphol, hoofddorp, nijmegen,
+                   breda, arnhem, amersfoort, zwolle, groningen,
+                   berlin, munich, hamburg, cologne, frankfurt, düsseldorf, duesseldorf,
+                   dublin, cork, galway, remote, ""]
+  preferred_cities: [rotterdam, amsterdam, utrecht, the hague, den haag, delft]
+  flagged_cities: []
   allow_remote: true
   require_permanent: true
   excluded_role_terms: [frontend, front-end, android, ios, mobile developer, qa engineer, sdet, test engineer, salesforce, abap,
-                        value engineer, product manager, support specialist, accountant]
-  # The positive half of the role gate, matched against the title only. A title that
-  # matches none of these is parked for manual review, never rejected. Specific role
-  # phrases, not the bare word "engineer": that would keep Design Engineer - Electronics
-  # and Lead Value Engineer, which is the whack-a-mole this rule exists to end.
-  title_terms: [data engineer, software engineer, backend engineer, python engineer, platform engineer, ml engineer, machine learning engineer,
-                ai engineer, mlops, ml ops, site reliability engineer, sre, devops engineer, data scientist, applied scientist,
-                research engineer, analytics engineer, infrastructure engineer, cloud engineer, solutions engineer,
-                forward deployed engineer, ai enablement, data platform, ai platform, machine learning, llm, genai]
-  core_stack_terms: [python, llm, genai, generative ai, agentic, rag, machine learning, pytorch, hugging face, kafka, databricks, kubernetes, azure, airflow, mlops, data pipeline, computer vision, fastapi]
-  excluded_stack_terms: [angular, react, vue, spring boot, java, .net, c#, php, ruby on rails, typescript]
+                        value engineer, product manager, support specialist, accountant, data engineer, data scientist,
+                        analytics engineer, backend engineer, full stack, fullstack, sales engineer, solutions engineer,
+                        it support, service desk, network engineer, security engineer, embedded]
+  # Title gate. A title that matches none is parked for review, never rejected.
+  title_terms: [platform engineer, devops, site reliability, sre, mlops, ml ops, ml platform, machine learning platform,
+                ai platform, ai infrastructure, ml infrastructure, cloud engineer, cloud infrastructure,
+                infrastructure engineer, kubernetes engineer, cloud platform, developer platform]
+  # A posting must name at least one of these to be scored.
+  core_stack_terms: [python, kubernetes, fastapi, k8s, terraform, azure, argocd, argo cd, gitops, kustomize, prometheus, grafana,
+                     loki, observability, ci/cd, azure devops, docker, mlops, aws, linux, helm]
+  # Only parks a posting for review when these outnumber the core terms.
+  excluded_stack_terms: [angular, react, vue, spring boot, php, ruby on rails, abap, salesforce]
   max_per_company: 2
+  # German A1: an ad demanding German is rejected, and an ad written in German is dropped.
+  language_levels: [[english, C2], [dutch, A1], [german, A1]]
 
 # lifecycle:
 #   Recycle bin (docs/superpowers/specs/010-persistence-and-lifecycle-design.md). A dismissed job waits here,
@@ -130,7 +140,8 @@ filters:
 # saved preferences: each role term you look for, in each allowed city, within `radius_km`.
 # With no city saved it sends nothing. Set `enabled: false` to turn it off.
 jobsuche:
-  enabled: true
+  # Spec 022: off. Its ads are mostly in German, which the language rule drops anyway.
+  enabled: false
   radius_km: 25
 
 # When a whole job source (one vendor, such as workable) is paused after repeated failures.
@@ -146,22 +157,28 @@ source_health:
 # time. Resolution is deterministic probing of the real board APIs — no LLM, no search
 # spend — and a resolved company is crawled on the next run with no approval step.
 company_lists:
-  notion:
-    # The 32-hex id from the database's own URL, before `?v=`. NOTION_API_KEY goes in
-    # .env, and the database must also be shared with the integration inside Notion.
-    database_id: "3f0a06e8-6371-8067-866f-c3d68c16aba2"
-#   csv:
-#     # A two-column `name,url` export. `url` is optional.
-#     path: ""
+  # Spec 022: companies.csv, synced with `career-copilot sources sync`. The resolver probes
+  # each name against the real ATS APIs; names it cannot place are listed for set-board.
+  csv:
+    path: companies.csv
+
+# Leads to Akshay's own Notion tracker after each run (spec 022). NOTION_API_KEY in .env,
+# and the integration must be connected to the Applications database in Notion.
+leads:
+  enabled: true
+  database_id: 5120ad1b1f914cf589dded87a0a75d03
+  min_fit: 60
+  max_per_run: 5
+  dutch_required_penalty: 15
+  # Points off the match score per country. A starting guess; tune after a week of runs.
+  market_priority: {NL: 0, DE: 5, IE: 8, REMOTE: 3}
+  skip:
+    - {company: Allseas, position: Platform Engineer}
+    - {company: LINKIT, position: AI Platform Engineer}
+    - {company: TomTom}
+    - {company: Mistral AI}
+    - {company: Booking.com}
 
 # Tier 0: verified public ATS boards. Free and structured.
 # Add a company by appending its board slug — no code change needed.
-targets:
-  - { source: greenhouse, identifier: n26, tier: 0, cooldown_hours: 48 }
-  - { source: greenhouse, identifier: celonis, tier: 0, cooldown_hours: 48 }
-  - { source: greenhouse, identifier: contentful, tier: 0, cooldown_hours: 48 }
-  - { source: greenhouse, identifier: raisin, tier: 0, cooldown_hours: 48 }
-  - { source: greenhouse, identifier: helsing, tier: 0, cooldown_hours: 48 }
-  - { source: greenhouse, identifier: getyourguide, tier: 0, cooldown_hours: 48 }
-  - { source: greenhouse, identifier: doctolib, tier: 0, cooldown_hours: 48 }
-  - { source: greenhouse, identifier: hellofresh, tier: 0, cooldown_hours: 48 }
+targets: []
